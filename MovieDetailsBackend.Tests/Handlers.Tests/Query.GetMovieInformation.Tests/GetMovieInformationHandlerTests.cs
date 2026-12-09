@@ -8,6 +8,7 @@
     using MovieDetailsBackend.Services;
     using System.Collections.Generic;
     using System.Net;
+    using System.Threading.Tasks;
     using Xunit;
 
     public class GetMovieInformationHandlerTests
@@ -16,7 +17,7 @@
         private MovieInformation movieDetails = new MovieInformation();
 
         [Fact]
-        public void WhenYouTryToFindMovieDetails_ReturnsMovieDetailsCorrectly()
+        public async Task WhenYouTryToFindMovieDetails_ReturnsMovieDetailsCorrectly()
         {
             // Arrange
             SetupOk();
@@ -24,15 +25,15 @@
             var sut = new GetMovieInformationHandler(moqRepository.Object);
 
             // Act
-            var result = sut.Handle(requestQuery, new System.Threading.CancellationToken());
+            var result = await sut.Handle(requestQuery, new System.Threading.CancellationToken());
 
             // Assert
-            result.Result.Status.Should().Be(HttpStatusCode.OK);
-            result.Result.MovieDetails.Should().BeEquivalentTo(movieDetails);
+            result.Status.Should().Be(HttpStatusCode.OK);
+            result.MovieDetails.Should().BeEquivalentTo(movieDetails);
         }
 
         [Fact]
-        public void WhenYouTryToFindMovieDetails_ReturnsNotFound()
+        public async Task WhenYouTryToFindMovieDetails_ReturnsNotFound()
         {
             // Arrange
             SetupNotFound();
@@ -40,11 +41,11 @@
             var sut = new GetMovieInformationHandler(moqRepository.Object);
 
             // Act
-            var result = sut.Handle(requestQuery, new System.Threading.CancellationToken());
+            var result = await sut.Handle(requestQuery, new System.Threading.CancellationToken());
 
             // Assert
-            result.Result.Status.Should().Be(HttpStatusCode.NotFound);
-            result.Result.ErrorMessage.Should().BeEquivalentTo(MovieDetailsConstants.MovieDetailsNotFoundMessage);
+            result.Status.Should().Be(HttpStatusCode.NotFound);
+            result.ErrorMessage.Should().BeEquivalentTo(MovieDetailsConstants.MovieDetailsNotFoundMessage);
         }
 
         private void SetupOk()

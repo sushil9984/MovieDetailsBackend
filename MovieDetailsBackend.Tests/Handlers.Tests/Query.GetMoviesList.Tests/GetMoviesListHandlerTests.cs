@@ -8,6 +8,7 @@
     using MovieDetailsBackend.Services;
     using System.Collections.Generic;
     using System.Net;
+    using System.Threading.Tasks;
     using Xunit;
 
     public class GetMoviesListHandlerTests
@@ -16,7 +17,7 @@
         private MoviesList moviesList = new MoviesList();
 
         [Fact]
-        public void WhenYouTryToFindMovies_ReturnsMoviesCorrectly()
+        public async Task WhenYouTryToFindMovies_ReturnsMoviesCorrectly()
         {
             // Arrange
             SetupOk();
@@ -24,15 +25,15 @@
             var sut = new GetMoviesListHandler(moqRepository.Object);
 
             // Act
-            var result = sut.Handle(requestQuery, new System.Threading.CancellationToken());
+            var result = await sut.Handle(requestQuery, new System.Threading.CancellationToken());
 
             // Assert
-            result.Result.Status.Should().Be(HttpStatusCode.OK);
-            result.Result.Movies.Should().BeEquivalentTo(moviesList.Movies);
+            result.Status.Should().Be(HttpStatusCode.OK);
+            result.Movies.Should().BeEquivalentTo(moviesList.Movies);
         }
 
         [Fact]
-        public void WhenYouTryToFindMovieDetails_ReturnsNotFound()
+        public async Task WhenYouTryToFindMovieDetails_ReturnsNotFound()
         {
             // Arrange
             SetupNotFound();
@@ -40,11 +41,11 @@
             var sut = new GetMoviesListHandler(moqRepository.Object);
 
             // Act
-            var result = sut.Handle(requestQuery, new System.Threading.CancellationToken());
+            var result = await sut.Handle(requestQuery, new System.Threading.CancellationToken());
 
             // Assert
-            result.Result.Status.Should().Be(HttpStatusCode.NotFound);
-            result.Result.ErrorMessage.Should().BeEquivalentTo(MovieDetailsConstants.MoviesNotFoundMessage);
+            result.Status.Should().Be(HttpStatusCode.NotFound);
+            result.ErrorMessage.Should().BeEquivalentTo(MovieDetailsConstants.MoviesNotFoundMessage);
         }
 
         private void SetupOk()
