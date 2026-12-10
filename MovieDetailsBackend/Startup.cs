@@ -11,6 +11,7 @@ namespace MovieDetailsBackend
     using Microsoft.Extensions.Hosting;
     using MovieDetailsBackend.Constants;
     using MovieDetailsBackend.Extensions;
+    using MovieDetailsBackend.HealthChecks;
     using MovieDetailsBackend.Services;
 
     public class Startup
@@ -32,6 +33,8 @@ namespace MovieDetailsBackend
                 options.UseNpgsql(Configuration.GetConnectionString(MovieDetailsConstants.MoviesDbConnectionStringName)));
 
             services.AddScoped<IRepository, Repository>();
+
+            services.AddAppHealthChecks();
 
             services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Startup).Assembly));
             services.AddValidatorsFromAssembly(typeof(Startup).Assembly);
@@ -60,6 +63,7 @@ namespace MovieDetailsBackend
             app.UseEndpoints(endpoints =>
             {
                 endpoints.MapControllers();
+                endpoints.MapAppHealthChecks();
             });
         }
     }
