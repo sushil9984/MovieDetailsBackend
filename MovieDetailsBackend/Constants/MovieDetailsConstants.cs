@@ -7,5 +7,7 @@
         public const string MoviesNotFoundMessage = "Movies Not Found";
 
         public const string MovieDetailsNotFoundMessage = "Movie Details Not Found";
+
+        public const string MoviesDbConnectionStringName = "MoviesDb";
     }
 }

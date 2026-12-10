@@ -4,6 +4,8 @@ namespace MovieDetailsBackend
     using MediatR;
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Hosting;
+    using Microsoft.EntityFrameworkCore;
+    using MovieDetailsBackend.Data;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
@@ -26,7 +28,10 @@ namespace MovieDetailsBackend
             services.AddControllers();
             services.AddSwaggerDocument(configure => configure.Title = MovieDetailsConstants.SwaggerTitle);
 
-            services.AddTransient<IRepository, Repository>();
+            services.AddDbContext<MoviesDbContext>(options =>
+                options.UseNpgsql(Configuration.GetConnectionString(MovieDetailsConstants.MoviesDbConnectionStringName)));
+
+            services.AddScoped<IRepository, Repository>();
 
             services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Startup).Assembly));
             services.AddValidatorsFromAssembly(typeof(Startup).Assembly);
