@@ -13,6 +13,7 @@ namespace MovieDetailsBackend
     using MovieDetailsBackend.Extensions;
     using MovieDetailsBackend.HealthChecks;
     using MovieDetailsBackend.Services;
+    using Npgsql;
 
     public class Startup
     {
@@ -29,8 +30,16 @@ namespace MovieDetailsBackend
             services.AddControllers();
             services.AddSwaggerDocument(configure => configure.Title = MovieDetailsConstants.SwaggerTitle);
 
-            services.AddDbContext<MoviesDbContext>(options =>
-                options.UseNpgsql(Configuration.GetConnectionString(MovieDetailsConstants.MoviesDbConnectionStringName)));
+            // Npgsql tries Kerberos (GSS) encryption first by default; the container has no Kerberos
+            // library, which logs "Cannot load library libgssapi_krb5.so.2" on every start. We use
+            // password + TLS, so turn the attempt off.
+            var connectionString = new NpgsqlConnectionStringBuilder(
+                Configuration.GetConnectionString(MovieDetailsConstants.MoviesDbConnectionStringName))
+            {
+                GssEncryptionMode = GssEncryptionMode.Disable,
+            }.ConnectionString;
+
+            services.AddDbContext<MoviesDbContext>(options => options.UseNpgsql(connectionString));
 
             services.AddScoped<IRepository, Repository>();
 
