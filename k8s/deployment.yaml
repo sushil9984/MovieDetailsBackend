@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moviedetails-api
+  namespace: movies
+  labels:
+    app.kubernetes.io/name: moviedetails-api
+    app.kubernetes.io/part-of: moviedetails
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: moviedetails-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1        # start the new pod first...
+      maxUnavailable: 0  # ...and stop the old one only once the new one is ready
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: moviedetails-api
+        app.kubernetes.io/part-of: moviedetails
+    spec:
+      nodeSelector:
+        agentpool: userprojects
+      automountServiceAccountToken: false # the app never calls the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654   # the image's built-in "app" user
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api # `kubectl set image ... api=<image>` relies on this name
+          image: moviesbeacr.azurecr.io/moviedetails-api:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: MigrateDatabase
+              value: "true" # EF Core locks the database while migrating, so concurrent pods are safe
+            - name: ConnectionStrings__MoviesDb
+              valueFrom:
+                secretKeyRef:
+                  name: moviedetails-db
+                  key: ConnectionStrings__MoviesDb
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          startupProbe: # gives the migration up to 60 s before the other probes start
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 6 # the database check itself times out after 5 s
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live # no dependency checks: a DB outage must not restart pods
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp # .NET needs a writable /tmp; everything else is read-only
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

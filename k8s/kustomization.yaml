@@ -1,0 +1,8 @@
+# Apply everything with: kubectl apply -k k8s/
+# The Secret "moviedetails-db" is created by hand (see the runbook) and is never stored here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
