@@ -1,0 +1,21 @@
+# Build output and IDE files
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/*.user
+**/*.suo
+
+# Not needed in the image
+.git/
+.github/
+**/TestResults/
+MovieDetailsBackend.Tests/
+README.md
+Dockerfile
+.dockerignore
+
+# Local-only settings (dev connection string and password)
+**/appsettings.Development.json
+**/Properties/launchSettings.json

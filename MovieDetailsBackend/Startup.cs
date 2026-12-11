@@ -4,12 +4,16 @@ namespace MovieDetailsBackend
     using MediatR;
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Hosting;
+    using Microsoft.EntityFrameworkCore;
+    using MovieDetailsBackend.Data;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Hosting;
     using MovieDetailsBackend.Constants;
     using MovieDetailsBackend.Extensions;
+    using MovieDetailsBackend.HealthChecks;
     using MovieDetailsBackend.Services;
+    using Npgsql;
 
     public class Startup
     {
@@ -26,7 +30,20 @@ namespace MovieDetailsBackend
             services.AddControllers();
             services.AddSwaggerDocument(configure => configure.Title = MovieDetailsConstants.SwaggerTitle);
 
-            services.AddTransient<IRepository, Repository>();
+            // Npgsql tries Kerberos (GSS) encryption first by default; the container has no Kerberos
+            // library, which logs "Cannot load library libgssapi_krb5.so.2" on every start. We use
+            // password + TLS, so turn the attempt off.
+            var connectionString = new NpgsqlConnectionStringBuilder(
+                Configuration.GetConnectionString(MovieDetailsConstants.MoviesDbConnectionStringName))
+            {
+                GssEncryptionMode = GssEncryptionMode.Disable,
+            }.ConnectionString;
+
+            services.AddDbContext<MoviesDbContext>(options => options.UseNpgsql(connectionString));
+
+            services.AddScoped<IRepository, Repository>();
+
+            services.AddAppHealthChecks();
 
             services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Startup).Assembly));
             services.AddValidatorsFromAssembly(typeof(Startup).Assembly);
@@ -55,6 +72,7 @@ namespace MovieDetailsBackend
             app.UseEndpoints(endpoints =>
             {
                 endpoints.MapControllers();
+                endpoints.MapAppHealthChecks();
             });
         }
     }
