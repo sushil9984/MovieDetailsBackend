@@ -1,0 +1,143 @@
+# Build the image, push it to ACR and deploy it to AKS (runbook stage 8).
+# Azure login is OIDC through the managed identity "moviesbe-github": no password is stored in GitHub.
+# Needs repository variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+# and a GitHub environment "production" (required reviewer = approval before each deploy).
+
+name: Deploy
+
+on:
+  push:
+    branches: [ "master" ]
+    paths:
+      - "MovieDetailsBackend/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "k8s/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # lets the job ask GitHub for an OIDC token to sign in to Azure
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false   # never stop a deploy halfway; queue the next one
+
+env:
+  ACR_NAME: moviesbeacr
+  IMAGE: moviesbeacr.azurecr.io/moviedetails-api
+  RESOURCE_GROUP: rgaksdemo
+  CLUSTER: aksdemo
+  NAMESPACE: movies
+  APP: moviedetails-api
+  PUBLIC_URL: https://moviesbe.indiasouthcentral.cloudapp.azure.com
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore --configuration Release
+      - run: dotnet test --no-build --configuration Release --verbosity normal
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log in to ACR
+        run: az acr login --name "$ACR_NAME"
+
+      - name: Image tag from the commit
+        id: meta
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    environment:
+      name: production   # waits here for approval
+      url: ${{ env.PUBLIC_URL }}/swagger
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: azure/setup-kubectl@v5
+
+      - name: Get cluster credentials
+        run: |
+          state=$(az aks show -g "$RESOURCE_GROUP" -n "$CLUSTER" --query powerState.code -o tsv)
+          if [ "$state" != "Running" ]; then
+            echo "::error::Cluster $CLUSTER is $state. Start it (az aks start) and re-run this job."
+            exit 1
+          fi
+          az aks get-credentials -g "$RESOURCE_GROUP" -n "$CLUSTER" --overwrite-existing
+
+      - name: Point the manifests at the new image (by digest)
+        working-directory: k8s
+        run: |
+          cat >> kustomization.yaml <<EOF
+          images:
+            - name: $IMAGE
+              newTag: ${{ needs.image.outputs.tag }}
+              digest: ${{ needs.image.outputs.digest }}
+          EOF
+          kubectl kustomize . | grep -n "image:"
+
+      - name: Apply
+        run: kubectl apply -k k8s/
+
+      - name: Wait for the rollout
+        run: kubectl -n "$NAMESPACE" rollout status deployment/"$APP" --timeout=300s
+
+      - name: Smoke test over the public URL
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$PUBLIC_URL/health"; then echo; echo "Healthy"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::$PUBLIC_URL/health did not return 200"
+          exit 1
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" get pods -o wide || true
+          kubectl -n "$NAMESPACE" describe deployment "$APP" | tail -n 30 || true
+          kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp | tail -n 30 || true
+          kubectl -n "$NAMESPACE" logs deployment/"$APP" --tail=80 || true
