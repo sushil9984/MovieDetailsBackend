@@ -1,0 +1,40 @@
+# Cluster-wide, applied once after cert-manager is installed:
+#   kubectl apply -f k8s/cluster/letsencrypt-issuers.yaml
+# Not part of k8s/kustomization.yaml, because ClusterIssuers serve the whole cluster, not just this app.
+# Both answer Let's Encrypt's HTTP-01 check through the http listener of moviedetails-gateway.
+# Staging issues untrusted test certificates with generous rate limits; prod issues real ones.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-staging-account
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - kind: Gateway
+                name: moviedetails-gateway
+                namespace: movies
+                sectionName: http
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account
+    solvers:
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - kind: Gateway
+                name: moviedetails-gateway
+                namespace: movies
+                sectionName: http

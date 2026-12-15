@@ -6,3 +6,5 @@ resources:
   - namespace.yaml
   - deployment.yaml
   - service.yaml
+  - gateway.yaml   # needs the Gateway API add-on (runbook stage 7)
+  - httproute.yaml
