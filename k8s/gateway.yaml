@@ -1,0 +1,39 @@
+# Public entry point: https://moviesbe.indiasouthcentral.cloudapp.azure.com
+# Runs on the AKS application routing add-on (Gateway API, Istio-based), class "approuting-istio".
+# TLS ends here; traffic to the pods stays plain HTTP on port 8000.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: moviedetails-gateway
+  namespace: movies
+  labels:
+    app.kubernetes.io/part-of: moviedetails
+  annotations:
+    # cert-manager sees the HTTPS listener below and keeps a Let's Encrypt certificate in Secret moviedetails-tls
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  gatewayClassName: approuting-istio
+  infrastructure:
+    annotations:
+      # Copied onto the generated LoadBalancer Service: Azure gives its public IP
+      # the name moviesbe.indiasouthcentral.cloudapp.azure.com
+      service.beta.kubernetes.io/azure-dns-label-name: moviesbe
+  listeners:
+    - name: http # used only for the HTTPS redirect and Let's Encrypt's validation requests
+      hostname: moviesbe.indiasouthcentral.cloudapp.azure.com
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      hostname: moviesbe.indiasouthcentral.cloudapp.azure.com
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: moviedetails-tls # created and renewed by cert-manager
+      allowedRoutes:
+        namespaces:
+          from: Same

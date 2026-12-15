@@ -1,0 +1,45 @@
+# HTTPS: send everything for the host to the API Service.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: moviedetails-api
+  namespace: movies
+  labels:
+    app.kubernetes.io/name: moviedetails-api
+    app.kubernetes.io/part-of: moviedetails
+spec:
+  parentRefs:
+    - name: moviedetails-gateway
+      sectionName: https
+  hostnames:
+    - moviesbe.indiasouthcentral.cloudapp.azure.com
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: moviedetails-api
+          port: 80
+---
+# HTTP: redirect to HTTPS. Let's Encrypt's validation path still works, because cert-manager's
+# temporary route for /.well-known/acme-challenge/<token> is more specific than "/" and wins.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: moviedetails-http-redirect
+  namespace: movies
+  labels:
+    app.kubernetes.io/part-of: moviedetails
+spec:
+  parentRefs:
+    - name: moviedetails-gateway
+      sectionName: http
+  hostnames:
+    - moviesbe.indiasouthcentral.cloudapp.azure.com
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301

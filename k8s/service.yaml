@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: moviedetails-api
+  namespace: movies
+  labels:
+    app.kubernetes.io/name: moviedetails-api
+    app.kubernetes.io/part-of: moviedetails
+spec:
+  type: ClusterIP # reachable inside the cluster only; stage 7 decides how it is exposed
+  selector:
+    app.kubernetes.io/name: moviedetails-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
