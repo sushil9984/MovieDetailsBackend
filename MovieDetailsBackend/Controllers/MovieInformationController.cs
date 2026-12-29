@@ -32,7 +32,7 @@
             var response = _mediatr.Send(GetMoviesListQuery.Create());
             _logger.LogInformation("Result - " + response?.Result?.Status);
 
-            if (response.Result.Status == System.Net.HttpStatusCode.OK)
+            if (response.Result is { Status: System.Net.HttpStatusCode.OK })
             {
                 return Ok(response);
             }
@@ -50,7 +50,7 @@
             var response = _mediatr.Send(GetMovieInformationQuery.Create(movieTitle));
             _logger.LogInformation("Result - " + response?.Result?.Status);
 
-            if (response.Result.Status == System.Net.HttpStatusCode.OK)
+            if (response.Result is { Status: System.Net.HttpStatusCode.OK })
             {
                 return Ok(response);
             }
